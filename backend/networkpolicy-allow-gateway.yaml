@@ -1,0 +1,30 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-gateway
+  namespace: taskflow-backend
+spec:
+  podSelector:
+    matchExpressions:
+    - key: app
+      operator: In
+      values: ["auth","tasks","notifications","metrics"]
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: taskflow-frontend
+      podSelector:
+        matchLabels:
+          app: api-gateway
+    ports:
+    - protocol: TCP
+      port: 5000
+    - protocol: TCP
+      port: 8081
+    - protocol: TCP
+      port: 3001
+    - protocol: TCP
+      port: 5001

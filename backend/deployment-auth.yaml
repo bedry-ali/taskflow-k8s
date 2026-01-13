@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth
+  namespace: taskflow-backend
+  labels:
+    app: auth
+    tier: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: auth
+  template:
+    metadata:
+      labels:
+        app: auth
+        tier: backend
+    spec:
+      initContainers:
+      - name: wait-for-notifications
+        image: busybox:1.28
+        command:
+        - sh
+        - -c
+        - |
+          echo "Waiting for notifications service..."
+          until nslookup notifications-svc.taskflow-backend.svc.cluster.local; do
+            echo "notifications-svc not ready, waiting..."
+            sleep 3
+          done
+          echo "notifications-svc is ready!"
+
+      containers:
+      - name: auth
+        image: hashicorp/http-echo:latest
+        args:
+        - "-text=Auth Service - Handles authentication and authorization"
+        - "-listen=:5000"
+        ports:
+        - containerPort: 5000
+          name: http
+        volumeMounts:
+        - name: auth-secrets
+          mountPath: /etc/secrets
+          readOnly: true
+        resources:
+          requests:
+            cpu: 50m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 5000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 5000
+          initialDelaySeconds: 5
+          periodSeconds: 3
+
+      - name: audit-sidecar
+        image: hashicorp/http-echo:latest
+        args:
+        - "-text=Audit log recorded"
+        - "-listen=:9090"
+        ports:
+        - containerPort: 9090
+          name: audit
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 50m
+            memory: 32Mi
+
+      volumes:
+      - name: auth-secrets
+        secret:
+          secretName: auth-secrets
